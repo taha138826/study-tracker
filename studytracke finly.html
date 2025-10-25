@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>StudyTracker — سالن مطالعه</title>
+  <link href="https://cdn.jsdelivr.net/npm/chart.js@4.3.0/dist/chart.min.css" rel="stylesheet">
+  <style>
+    /* BMW-like dark theme */
+    :root{
+      --bg: #0F1720;
+      --card: #1A2230;
+      --text: #E6EEF3;
+      --muted: #9FB3C8;
+      --accent: #00B4FF;
+      --accent2: #6E9CFF;
+      --glass: rgba(255,255,255,0.03);
+      --radius: 12px;
+    }
+    *{box-sizing:border-box;font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial;}
+    html,body{height:100%;margin:0;background:var(--bg);color:var(--text);}
+    .app{max-width:1000px;margin:18px auto;padding:18px;}
+    header{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+    .logo{width:56px;height:56px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-weight:700;color:#022;box-shadow:0 6px 18px rgba(0,180,255,0.08);}
+    h1{margin:0;font-size:20px}
+    p.lead{margin:0;color:var(--muted);font-size:13px}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:16px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:var(--radius);padding:14px;box-shadow:0 6px 18px rgba(0,0,0,0.4);}
+    .small{font-size:13px;color:var(--muted)}
+    .big{font-size:28px;font-weight:600}
+    .muted{color:var(--muted)}
+    .row{display:flex;gap:10px;align-items:center}
+    button.btn{background:var(--accent);border:none;color:#012;padding:10px 12px;border-radius:10px;cursor:pointer;font-weight:600;box-shadow:0 6px 18px rgba(0,180,255,0.06)}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--text);padding:8px 10px;border-radius:8px;cursor:pointer}
+    select,input,textarea{background:var(--card);border:1px solid rgba(255,255,255,0.03);color:var(--text);padding:8px;border-radius:8px}
+    label{display:block;margin-bottom:6px;color:var(--muted);font-size:13px}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    .center{display:flex;align-items:center;justify-content:center}
+    .timer-display{font-size:36px;font-weight:700;letter-spacing:2px}
+    .list {display:flex;flex-direction:column;gap:8px}
+    .lesson-item{display:flex;align-items:center;justify-content:space-between;padding:8px;border-radius:8px;background:var(--glass);}
+    .attendance-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+    .part{display:flex;align-items:center;justify-content:space-between;padding:10px;border-radius:8px;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.02));}
+    .tiny{font-size:12px;color:var(--muted)}
+    .chart-wrap{height:220px}
+    footer{margin-top:16px;color:var(--muted);font-size:12px;text-align:center}
+    .tabs{display:flex;gap:6px;margin-bottom:12px}
+    .tab{padding:8px 10px;border-radius:8px;background:transparent;border:1px solid transparent;color:var(--muted);cursor:pointer}
+    .tab.active{border-color:rgba(0,180,255,0.12);background:linear-gradient(90deg, rgba(0,180,255,0.03), rgba(110,156,255,0.02));color:var(--accent)}
+    .flex-col{display:flex;flex-direction:column;gap:8px}
+    .controls .grow{flex:1}
+    .small-muted{font-size:12px;color:var(--muted)}
+    .importfile{display:none}
+    /* responsive */
+    @media(max-width:900px){.grid{grid-template-columns:1fr;}.logo{width:48px;height:48px}}
+  </style>
+</head>
+<body>
+  <div class="app" role="application">
+    <header>
+      <div class="logo">ST</div>
+      <div>
+        <h1>StudyTracker — سالن مطالعه</h1>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <button class="tab active" data-screen="dashboard">داشبورد</button>
+      <button class="tab" data-screen="timer">تایمر</button>
+      <button class="tab" data-screen="manual">ثبت دستی</button>
+      <button class="tab" data-screen="attendance">حضور پارت‌ها</button>
+      <button class="tab" data-screen="stats">آمار</button>
+      <button class="tab" data-screen="settings">تنظیمات</button>
+    </div>
+
+    <div id="screens">
+      <!-- Dashboard -->
+      <div id="dashboard" class="card">
+        <div class="grid">
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div>
+                <div class="small">مجموع کل</div>
+                <div class="big" id="lblTotal">0 ساعت</div>
+                <div class="small-muted" id="lblToday">امروز: 0 ساعت</div>
+              </div>
+              <div style="width:220px">
+                <button class="btn" id="btnStartQuick">شروع تایمر</button>
+                <button class="ghost" id="btnManualOpen">ثبت دستی</button>
+              </div>
+            </div>
+            <hr style="border:none;border-top:1px solid rgba(255,255,255,0.03);margin:12px 0">
+            <div class="small-muted">درس‌ها</div>
+            <div class="list" id="lessonList"></div>
+          </div>
+          <div>
+            <div class="card" style="padding:10px;margin-bottom:10px">
+              <div class="small-muted">نمودار 7 روز اخیر</div>
+              <div class="chart-wrap"><canvas id="chart7"></canvas></div>
+            </div>
+            <div class="card" style="margin-top:10px;padding:10px">
+              <div class="small-muted">نمودار درس‌به‌درس (این هفته)</div>
+              <div class="chart-wrap"><canvas id="chartLessons"></canvas></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Timer -->
+      <div id="timer" class="card" style="display:none">
+        <div class="flex-col">
+          <div class="row">
+            <div style="flex:1">
+              <label>درس</label>
+              <select id="selLesson"></select>
+            </div>
+            <div style="width:160px">
+              <label>روز</label>
+              <input type="date" id="timerDate">
+            </div>
+          </div>
+          <div class="center" style="padding:18px 0">
+            <div>
+              <div class="timer-display center" id="timerDisplay">00:00:00</div>
+              <div class="small-muted center" id="timerStatus">آماده</div>
+              <div class="row" style="margin-top:12px;justify-content:center">
+                <button class="btn" id="timerStart">شروع</button>
+                <button class="ghost" id="timerPause">مکث</button>
+                <button class="ghost" id="timerStop">پایان و ذخیره</button>
+              </div>
+            </div>
+          </div>
+          <div class="small-muted">خلاصه آخرین ذخیره</div>
+          <div id="lastRecord" class="tiny">هیچ رکوردی وجود ندارد</div>
+        </div>
+      </div>
+
+      <!-- Manual -->
+      <div id="manual" class="card" style="display:none">
+        <div class="flex-col">
+          <div class="row">
+            <div style="flex:1">
+              <label>درس</label>
+              <select id="manualLesson"></select>
+            </div>
+            <div style="width:160px">
+              <label>تاریخ</label>
+              <input type="date" id="manualDate">
+            </div>
+          </div>
+          <div class="row">
+            <div style="flex:1">
+              <label>زمان شروع</label>
+              <input type="time" id="manualStart">
+            </div>
+            <div style="flex:1">
+              <label>زمان پایان</label>
+              <input type="time" id="manualEnd">
+            </div>
+          </div>
+          <div class="row">
+            <button class="btn" id="btnSaveManual">ذخیره رکورد</button>
+            <button class="ghost" id="btnClearManual">پاک کردن فرم</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Attendance -->
+      <div id="attendance" class="card" style="display:none">
+        <div class="flex-col">
+          <div style="display:flex;gap:10px;align-items:center">
+            <div style="flex:1">
+              <label>تاریخ</label>
+              <input type="date" id="attDate">
+            </div>
+            <div style="width:160px">
+              <label>عمل</label>
+              <button class="btn" id="btnLoadToday">بارگذاری امروز</button>
+            </div>
+          </div>
+          <div class="attendance-grid" id="partsGrid"></div>
+          <div class="row">
+            <button class="btn" id="btnSaveAttendance">ذخیره حضور</button>
+            <button class="ghost" id="btnClearAttendance">پاک کردن تیک‌ها</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stats -->
+      <div id="stats" class="card" style="display:none">
+        <div class="flex-col">
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <div class="row" style="gap:12px">
+              <label>بازه</label>
+              <select id="statsRange">
+                <option value="7">7 روز</option>
+                <option value="30">30 روز</option>
+                <option value="365">1 سال</option>
+              </select>
+            </div>
+            <div class="small-muted" id="statsSummary">جمع این بازه: 0 ساعت</div>
+          </div>
+          <div style="margin-top:12px">
+            <div class="chart-wrap"><canvas id="chartRange"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings -->
+      <div id="settings" class="card" style="display:none">
+        <div class="flex-col">
+          <div>
+            <label>افزودن درس جدید</label>
+            <div class="row">
+              <input id="inpNewLesson" placeholder="نام درس را وارد کنید">
+              <button class="btn" id="btnAddLesson">افزودن</button>
+            </div>
+          </div>
+          <div>
+            <label>دریافت / پشتیبان</label>
+            <div class="row">
+              <input type="file" id="importFile" class="importfile" accept=".csv">
+              <button class="btn" id="btnExportCSV">خروجی CSV</button>
+              <button class="ghost" id="btnImportCSV">انتخاب فایل CSV</button>
+              <button class="ghost" id="btnResetAll">پاک کردن همه داده‌ها</button>
+            </div>
+            <div class="tiny small-muted" style="margin-top:6px">تذکر: داده‌ها در localStorage مرورگر ذخیره می‌شوند.</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <footer class="card small-muted">StudyTracker-created by Taha Rohani</footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.3.0/dist/chart.umd.min.js"></script>
+  <script>
+  // -------------------- Data model & persistence --------------------
+  const PARTS = [
+    {index:0, studyStart:"08:00", studyEnd:"09:30", label:"08:00–09:30"},
+    {index:1, studyStart:"09:45", studyEnd:"11:15", label:"09:45–11:15"},
+    {index:2, studyStart:"11:30", studyEnd:"13:00", label:"11:30–13:00"},
+    {index:3, studyStart:"13:15", studyEnd:"14:45", label:"13:15–14:45"},
+    {index:4, studyStart:"15:00", studyEnd:"16:30", label:"15:00–16:30"},
+    {index:5, studyStart:"16:45", studyEnd:"18:15", label:"16:45–18:15"},
+    {index:6, studyStart:"18:30", studyEnd:"20:00", label:"18:30–20:00"},
+    {index:7, studyStart:"20:15", studyEnd:"21:45", label:"20:15–21:45"}
+  ];
+
+  const STORAGE_KEYS = {
+    lessons: 'study_lessons_v1',
+    records: 'study_records_v1',
+    settings: 'study_settings_v1',
+    attendancePrefix: 'study_attendance_' // + YYYY-MM-DD
+  };
+
+  // default lessons
+  const DEFAULT_LESSONS = ["ریاضی","زیست","فیزیک","شیمی","ادبیات","زبان انگلیسی"];
+
+  function saveJSON(key, obj){ localStorage.setItem(key, JSON.stringify(obj)); }
+  function loadJSON(key, def){ const v = localStorage.getItem(key); return v? JSON.parse(v): def; }
+
+  // init
+  function ensureInit(){
+    if(!localStorage.getItem(STORAGE_KEYS.lessons)){
+      saveJSON(STORAGE_KEYS.lessons, DEFAULT_LESSONS);
+    }
+    if(!localStorage.getItem(STORAGE_KEYS.records)){
+      saveJSON(STORAGE_KEYS.records, []);
+    }
+    if(!localStorage.getItem(STORAGE_KEYS.settings)){
+      saveJSON(STORAGE_KEYS.settings, {theme:'bmw', parts: PARTS});
+    }
+  }
+  ensureInit();
+
+  // helpers time
+  function toISODate(ms){ const d=new Date(ms); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+  function toISOTimestamp(ms){ const d=new Date(ms); return d.getFullYear()+String((d.getMonth()+1)).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'T'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0')+String(d.getSeconds()).padStart(2,'0')+'Z'; }
+  function parseDateTimeToMillis(dateStr, timeStr){ // dateStr: YYYY-MM-DD, timeStr: HH:MM
+    const [y,mo,d] = dateStr.split('-').map(Number);
+    const [hh,mm] = timeStr.split(':').map(Number);
+    return new Date(y, mo-1, d, hh, mm, 0, 0).getTime();
+  }
+  function millisToHM(ms){ const total=Math.floor(ms/1000); const h=Math.floor(total/3600); const m=Math.floor((total%3600)/60); const s=total%60; return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`; }
+
+  // get parts covered (startMillis, endMillis, dateStr)
+  function getPartsCovered(startMs, endMs, dateStr){
+    const parts=[];
+    for(const p of PARTS){
+      const pStart = parseDateTimeToMillis(dateStr, p.studyStart);
+      const pEnd = parseDateTimeToMillis(dateStr, p.studyEnd);
+      const overlap = Math.min(pEnd, endMs) - Math.max(pStart, startMs);
+      if(overlap>0) parts.push(p.index);
+    }
+    return parts;
+  }
+
+  // storage operations
+  function readRecords(){ return loadJSON(STORAGE_KEYS.records, []); }
+  function writeRecords(arr){ saveJSON(STORAGE_KEYS.records, arr); }
+  function readLessons(){ return loadJSON(STORAGE_KEYS.lessons, DEFAULT_LESSONS); }
+  function writeLessons(arr){ saveJSON(STORAGE_KEYS.lessons, arr); }
+  function readAttendance(dateStr){ return loadJSON(STORAGE_KEYS.attendancePrefix+dateStr, Array(8).fill(false)); }
+  function writeAttendance(dateStr, arr){ saveJSON(STORAGE_KEYS.attendancePrefix+dateStr, arr); }
+
+  // -------------------- UI wiring --------------------
+  const tabs = document.querySelectorAll('.tab');
+  const screens = document.querySelectorAll('#screens > div.card');
+  tabs.forEach(t=> t.addEventListener('click', ()=>{ tabs.forEach(x=>x.classList.remove('active')); t.classList.add('active'); showScreen(t.dataset.screen); }));
+  function showScreen(name){
+    screens.forEach(s=> s.style.display = s.id===name ? 'block' : 'none');
+    if(name==='dashboard') renderDashboard();
+    if(name==='timer') renderTimer();
+    if(name==='manual') renderManual();
+    if(name==='attendance') renderAttendance();
+    if(name==='stats') renderStats();
+    if(name==='settings') renderSettings();
+  }
+
+  // elements
+  const lblTotal = document.getElementById('lblTotal');
+  const lblToday = document.getElementById('lblToday');
+  const lessonList = document.getElementById('lessonList');
+  const selLesson = document.getElementById('selLesson');
+  const manualLesson = document.getElementById('manualLesson');
+  const manualDate = document.getElementById('manualDate');
+  const manualStart = document.getElementById('manualStart');
+  const manualEnd = document.getElementById('manualEnd');
+  const btnSaveManual = document.getElementById('btnSaveManual');
+  const btnAddLesson = document.getElementById('btnAddLesson');
+  const inpNewLesson = document.getElementById('inpNewLesson');
+  const btnExportCSV = document.getElementById('btnExportCSV');
+  const btnImportCSV = document.getElementById('btnImportCSV');
+  const importFile = document.getElementById('importFile');
+  const btnResetAll = document.getElementById('btnResetAll');
+  const partsGrid = document.getElementById('partsGrid');
+  const attDate = document.getElementById('attDate');
+  const btnSaveAttendance = document.getElementById('btnSaveAttendance');
+  const btnClearAttendance = document.getElementById('btnClearAttendance');
+  const btnLoadToday = document.getElementById('btnLoadToday');
+  const chart7Ctx = document.getElementById('chart7').getContext('2d');
+  const chartLessonsCtx = document.getElementById('chartLessons').getContext('2d');
+  const chartRangeCtx = document.getElementById('chartRange').getContext('2d');
+  const statsRange = document.getElementById('statsRange');
+  const statsSummary = document.getElementById('statsSummary');
+  const btnStartQuick = document.getElementById('btnStartQuick');
+  const btnManualOpen = document.getElementById('btnManualOpen');
+  const timerDisplay = document.getElementById('timerDisplay');
+  const timerStatus = document.getElementById('timerStatus');
+  const timerDate = document.getElementById('timerDate');
+  const timerStartBtn = document.getElementById('timerStart');
+  const timerPauseBtn = document.getElementById('timerPause');
+  const timerStopBtn = document.getElementById('timerStop');
+  const lastRecordDiv = document.getElementById('lastRecord');
+
+  // charts
+  let chart7, chartLessons, chartRange;
+  function makeCharts(){
+    if(chart7) chart7.destroy();
+    chart7 = new Chart(chart7Ctx, { type:'bar', data:{labels:[], datasets:[{label:'ساعت مطالعه', data:[], backgroundColor: 'rgba(0,180,255,0.6)'}]}, options:{responsive:true, maintainAspectRatio:false, scales:{y:{beginAtZero:true}}}});
+    if(chartLessons) chartLessons.destroy();
+    chartLessons = new Chart(chartLessonsCtx, { type:'bar', data:{labels:[], datasets:[{label:'ساعت بر حسب درس', data:[], backgroundColor: 'rgba(110,156,255,0.7)'}]}, options:{responsive:true, maintainAspectRatio:false, scales:{y:{beginAtZero:true}}}});
+    if(chartRange) chartRange.destroy();
+    chartRange = new Chart(chartRangeCtx, { type:'line', data:{labels:[], datasets:[{label:'ساعت مطالعه', data:[], tension:0.3, backgroundColor:'rgba(0,180,255,0.12)', borderColor:'rgba(0,180,255,0.9)', fill:true}]}, options:{responsive:true, maintainAspectRatio:false, scales:{y:{beginAtZero:true}}}});
+  }
+  makeCharts();
+
+  // render helpers
+  function renderLessonSelectors(){
+    const lessons = readLessons();
+    selLesson.innerHTML = ''; manualLesson.innerHTML='';
+    lessons.forEach(l => {
+      const opt = document.createElement('option'); opt.value = l; opt.textContent=l; selLesson.appendChild(opt);
+      const opt2 = document.createElement('option'); opt2.value = l; opt2.textContent=l; manualLesson.appendChild(opt2);
+    });
+  }
+
+  function renderDashboard(){
+    renderLessonSelectors();
+    // compute totals
+    const records = readRecords();
+    const totalMin = records.reduce((s,r)=> s + (Number(r.duration_minutes)||0),0);
+    const totalHours = Math.floor(totalMin/60); const rem = totalMin%60;
+    lblTotal.textContent = `${totalHours} ساعت ${rem} دقیقه`;
+    // today
+    const today = toISODate(Date.now());
+    const todayMin = records.filter(r=> r.date===today).reduce((s,r)=> s + (Number(r.duration_minutes)||0),0);
+    lblToday.textContent = `امروز: ${Math.floor(todayMin/60)} ساعت ${todayMin%60} دقیقه`;
+    // lesson list
+    const lessonSums = {};
+    readLessons().forEach(l=> lessonSums[l]=0);
+    records.forEach(r=> { lessonSums[r.lesson] = (lessonSums[r.lesson]||0) + Number(r.duration_minutes||0); });
+    lessonList.innerHTML='';
+    Object.keys(lessonSums).forEach(l=>{
+      const div=document.createElement('div'); div.className='lesson-item';
+      div.innerHTML = `<div><div style="font-weight:600">${l}</div><div class="tiny muted">${Math.floor(lessonSums[l]/60)} ساعت ${lessonSums[l]%60} دقیقه</div></div><div class="tiny muted">◉</div>`;
+      lessonList.appendChild(div);
+    });
+    // charts: last 7 days
+    const last7 = []; for(let i=6;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i); last7.push(toISODate(d.getTime())); }
+    const labels = last7.map(s=> s.split('-').reverse().join('/'));
+    const vals = last7.map(d=> Math.round((readRecords().filter(r=> r.date===d).reduce((s,r)=> s + Number(r.duration_minutes||0),0))/60*100)/100);
+    chart7.data.labels = labels;
+    chart7.data.datasets[0].data = vals;
+    chart7.update();
+    // lesson chart for week
+    const weekStart = (new Date()); weekStart.setDate(weekStart.getDate()-6); const weekDates = []; for(let i=6;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i); weekDates.push(toISODate(d.getTime())); }
+    const lessons = readLessons();
+    const lessonVals = lessons.map(l => Math.round((readRecords().filter(r=> weekDates.includes(r.date) && r.lesson===l).reduce((s,r)=> s + Number(r.duration_minutes||0),0))/60*100)/100);
+    chartLessons.data.labels = lessons;
+    chartLessons.data.datasets[0].data = lessonVals;
+    chartLessons.update();
+  }
+
+  // Timer logic
+  let timerRunning = false;
+  let timerStartMs = 0;
+  let timerElapsedMs = 0;
+  let timerInterval = null;
+
+  function renderTimer(){
+    renderLessonSelectors();
+    timerDate.value = toISODate(Date.now());
+    // last record show
+    const rec = readRecords()[0];
+    if(rec) lastRecordDiv.textContent = `${rec.lesson} — ${rec.date} — ${Math.floor(rec.duration_minutes/60)}:${String(rec.duration_minutes%60).padStart(2,'0')} `;
+    else lastRecordDiv.textContent = 'هیچ رکوردی وجود ندارد';
+    updateTimerDisplay();
+  }
+
+  function updateTimerDisplay(){
+    if(!timerRunning){
+      timerDisplay.textContent = millisToHM(timerElapsedMs);
+      timerStatus.textContent = 'آماده';
+    } else {
+      timerDisplay.textContent = millisToHM(Date.now() - timerStartMs);
+      timerStatus.textContent = 'در حال اجرای تایمر...';
+    }
+  }
+
+  timerStartBtn.addEventListener('click', ()=>{
+    const lesson = selLesson.value;
+    if(!lesson){ alert('لطفاً یک درس انتخاب کنید.'); return; }
+    if(!timerRunning){
+      timerStartMs = Date.now(); timerRunning=true; timerInterval = setInterval(()=> updateTimerDisplay(), 500);
+      timerDisplay.textContent = '00:00:00'; timerStatus.textContent='در حال اجرای تایمر...';
+    }
+  });
+  timerPauseBtn.addEventListener('click', ()=>{
+    if(timerRunning){
+      // pause
+      timerElapsedMs = Date.now() - timerStartMs;
+      timerRunning=false; clearInterval(timerInterval); timerStatus.textContent='مکث';
+      // allow resume by setting timerStartMs to now - elapsed and restarting
+    } else {
+      // resume
+      timerStartMs = Date.now() - timerElapsedMs;
+      timerRunning=true; timerInterval = setInterval(()=> updateTimerDisplay(), 500);
+      timerStatus.textContent='ادامه اجرا';
+    }
+  });
+  timerStopBtn.addEventListener('click', ()=>{
+    if(!timerRunning && timerElapsedMs===0){ alert('تایمر اجرا نشده است.'); return; }
+    const endMs = timerRunning ? Date.now() : (timerStartMs + timerElapsedMs);
+    const startMs = timerRunning ? timerStartMs : (timerStartMs);
+    const durationMinutes = Math.floor((endMs - timerStartMs) / 60000);
+    const dateStr = timerDate.value || toISODate(Date.now());
+    const parts = getPartsCovered(timerStartMs, endMs, dateStr);
+    const rec = {
+      id: toISOTimestamp(timerStartMs),
+      date: dateStr,
+      lesson: selLesson.value,
+      start: timerStartMs,
+      end: endMs,
+      duration_minutes: durationMinutes,
+      parts: parts,
+      manual: false
+    };
+    const records = readRecords();
+    records.unshift(rec);
+    writeRecords(records);
+    // update attendance
+    const att = readAttendance(dateStr);
+    parts.forEach(i=> att[i]=true);
+    writeAttendance(dateStr, att);
+    // reset timer
+    timerRunning=false; timerElapsedMs=0; clearInterval(timerInterval);
+    updateTimerDisplay(); renderDashboard(); alert('ذخیره شد');
+  });
+
+  // Quick start from dashboard
+  btnStartQuick.addEventListener('click', ()=>{
+    // open timer screen and start
+    document.querySelector('.tab[data-screen="timer"]').click();
+    setTimeout(()=> {
+      if(selLesson.options.length) selLesson.selectedIndex = 0;
+      timerStartBtn.click();
+    }, 150);
+  });
+  btnManualOpen.addEventListener('click', ()=> document.querySelector('.tab[data-screen="manual"]').click());
+
+  // Manual save
+  btnSaveManual.addEventListener('click', ()=>{
+    const lesson = manualLesson.value;
+    const date = manualDate.value || toISODate(Date.now());
+    const start = manualStart.value; const end = manualEnd.value;
+    if(!lesson || !start || !end){ alert('لطفاً همه فیلدها را پر کنید.'); return; }
+    const startMs = parseDateTimeToMillis(date, start);
+    const endMs = parseDateTimeToMillis(date, end);
+    if(endMs <= startMs){ alert('زمان پایان باید بعد از شروع باشد.'); return; }
+    const durationMinutes = Math.floor((endMs - startMs)/60000);
+    const parts = getPartsCovered(startMs, endMs, date);
+    const rec = { id: toISOTimestamp(startMs), date, lesson, start:startMs, end:endMs, duration_minutes:durationMinutes, parts:parts, manual:true };
+    const records = readRecords(); records.unshift(rec); writeRecords(records);
+    const att = readAttendance(date); parts.forEach(i=> att[i]=true); writeAttendance(date, att);
+    alert('رکورد ذخیره شد'); renderDashboard();
+  });
+
+  // Attendance UI
+  function renderAttendance(){
+    renderLessonSelectors();
+    partsGrid.innerHTML='';
+    for(const p of PARTS){
+      const div=document.createElement('div'); div.className='part';
+      div.innerHTML = `<div><div style="font-weight:700">پارت ${p.index+1}</div><div class="tiny muted">${p.label}</div></div><div><input type="checkbox" data-part="${p.index}" /></div>`;
+      partsGrid.appendChild(div);
+    }
+    // load default date
+    attDate.value = toISODate(Date.now());
+    loadAttendanceFor(attDate.value);
+  }
+  function loadAttendanceFor(dateStr){
+    const arr = readAttendance(dateStr);
+    const checks = partsGrid.querySelectorAll('input[type=checkbox]');
+    checks.forEach(cb=> { const idx = Number(cb.dataset.part); cb.checked = arr[idx] || false; });
+  }
+  btnLoadToday.addEventListener('click', ()=> { attDate.value = toISODate(Date.now()); loadAttendanceFor(attDate.value); });
+  btnSaveAttendance.addEventListener('click', ()=>{
+    const dateStr = attDate.value || toISODate(Date.now());
+    const checks = partsGrid.querySelectorAll('input[type=checkbox]');
+    const arr = Array(8).fill(false);
+    checks.forEach(cb=> arr[Number(cb.dataset.part)] = cb.checked);
+    writeAttendance(dateStr, arr);
+    alert('حضور ذخیره شد');
+  });
+  btnClearAttendance.addEventListener('click', ()=> { const checks = partsGrid.querySelectorAll('input[type=checkbox]'); checks.forEach(cb=> cb.checked=false); });
+
+  // Settings
+  btnAddLesson.addEventListener('click', ()=>{
+    const v = inpNewLesson.value.trim(); if(!v) return alert('نام درس را وارد کنید');
+    const lessons = readLessons(); if(lessons.includes(v)) return alert('این درس وجود دارد');
+    lessons.push(v); writeLessons(lessons); inpNewLesson.value=''; renderLessonSelectors(); renderDashboard(); alert('درس افزوده شد');
+  });
+
+  // export CSV
+  function exportCSV(){
+    const records = readRecords();
+    const header = ['id','date','lesson','start','end','duration_minutes','parts','manual'];
+    const rows = records.map(r => [r.id,r.date,r.lesson,String(r.start),String(r.end),String(r.duration_minutes), JSON.stringify(r.parts), String(r.manual)]);
+    const csv = [header, ...rows].map(r=> r.map(c=> `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\\n');
+    const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href=url; a.download = 'study_records_export.csv'; a.click(); URL.revokeObjectURL(url);
+  }
+  btnExportCSV.addEventListener('click', exportCSV);
+  // import CSV (simple)
+  btnImportCSV.addEventListener('click', ()=> importFile.click());
+  importFile.addEventListener('change', (e)=>{
+    const f = e.target.files[0]; if(!f) return;
+    const reader = new FileReader(); reader.onload = ()=> {
+      const text = reader.result;
+      const lines = text.split(/\\r?\\n/).filter(Boolean);
+      if(lines.length<=1){ alert('فایل خالی است'); return; }
+      const data = lines.slice(1).map(l=> {
+        // simple CSV parse - assumes no commas in fields or quoted
+        const cols = l.split(',');
+        return { id: cols[0].replace(/"/g,''), date: cols[1].replace(/"/g,''), lesson: cols[2].replace(/"/g,''), start: Number(cols[3].replace(/"/g,'')), end: Number(cols[4].replace(/"/g,'')), duration_minutes: Number(cols[5].replace(/"/g,'')), parts: JSON.parse(cols[6].replace(/"/g,'')), manual: cols[7].replace(/"/g,'')==='true' };
+      });
+      const records = readRecords(); const merged = [...data.reverse(), ...records]; writeRecords(merged); alert('وارد شد'); renderDashboard();
+    }; reader.readAsText(f,'utf-8');
+  });
+
+  // reset all
+  btnResetAll.addEventListener('click', ()=>{
+    if(confirm('آیا مطمئنی که همه داده‌ها پاک شود؟')){ localStorage.clear(); ensureInit(); renderDashboard(); alert('پاک شد'); }
+  });
+
+  // stats
+  function renderStats(){
+    const range = Number(statsRange.value) || 7;
+    const now = new Date();
+    const labels=[]; const vals=[];
+    for(let i=range-1;i>=0;i--){
+      const d=new Date(); d.setDate(d.getDate()-i); const s=toISODate(d.getTime()); labels.push(s.split('-').reverse().join('/'));
+      vals.push(Math.round((readRecords().filter(r=> r.date===s).reduce((sum,r)=> sum + Number(r.duration_minutes||0),0))/60*100)/100);
+    }
+    chartRange.data.labels = labels; chartRange.data.datasets[0].data = vals; chartRange.update();
+    const totalH = vals.reduce((s,v)=> s+v,0); statsSummary.textContent = `جمع این بازه: ${Math.round(totalH*100)/100} ساعت`;
+  }
+  statsRange.addEventListener('change', renderStats);
+
+  // initial render
+  renderDashboard();
+  renderAttendance();
+  renderStats();
+  renderSettings();
+  function renderSettings(){ renderLessonSelectors(); }
+
+  // load screen from hash
+  const initial = location.hash ? location.hash.replace('#','') : 'dashboard';
+  document.querySelector('.tab[data-screen="'+initial+'"]').click();
+
+  </script>
+</body>
+</html>
